@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -26,6 +27,20 @@ jobs:
       - name: Compile
         run: cargo check --all-targets
       - name: Test
-        run: cargo test --all
+        run: |
+          set -o pipefail
+          cargo test --all 2>&1 | tee test-output.log
+      - name: Dejar el log del fallo en el PR
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo '### Fallo de CI en `cargo test --all`'
+            echo '```'
+            grep -E 'failures:|FAILED|panicked|error|test result' test-output.log | head -100
+            echo '```'
+          } > /tmp/ci-fails.md
+          gh pr comment ${{ github.event.pull_request.number }} --body-file /tmp/ci-fails.md
       - name: Release build
         run: cargo build --release
