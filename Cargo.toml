@@ -1,0 +1,22 @@
+[package]
+name = "jarvis-code"
+version = "0.1.4"
+edition = "2021"
+description = "CLI interactivo de IA para programar, cliente ACP de Kiro CLI"
+
+[dependencies]
+arboard = "3.7.0"
+base64 = "0.23.1"
+crossterm = "0.28"
+getrandom = "0.4.3"
+png = "0.18.1"
+serde_json = "1"
+regex = "1"
+
+[profile.release]
+opt-level = 3
+strip = true
+
+[[bin]]
+name = "real"
+path = "src/main.rs"

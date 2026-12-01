@@ -1,0 +1,9 @@
+{
+  "command": "& 'C:\\Users\\User\\Pictures\\Real-Cli\\.jarvis\\customtools\\real_verify.ps1'; exit $LASTEXITCODE",
+  "description": "Verificacion de Real-Cli tras cambiar src: cargo test, cargo clippy --all-targets y cargo build --release, con la salida filtrada a resultados, avisos y errores. Exit 1 si falla algun paso.",
+  "name": "real_verify",
+  "params": {},
+  "required": [],
+  "shell": "powershell",
+  "timeout": 600
+}
