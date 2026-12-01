@@ -2554,7 +2554,7 @@ mod tests {
         }
         assert!(crate::assets::skill("estilo-humano").is_some());
         let sintesis = t_estilo(&json!({})).unwrap();
-        assert!(sintesis.contains("Las 20 reglas deducidas"));
+        assert!(sintesis.contains("20 reglas documentadas"));
         let extractos = t_estilo(&json!({ "archivo": "01" })).unwrap();
         assert!(extractos.contains("Hofmeister"));
         assert!(t_estilo(&json!({ "archivo": "11" })).is_err());
