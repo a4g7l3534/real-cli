@@ -130,5 +130,5 @@ Lectura de los README y del layout de los cuatro repos sugeridos (consulta 2026-
 ## Verificado en esta versión (2026-12-01, v0.3.0)
 
 - CI del PR #1: las tiradas `46741225954` y `46741988737` fallaron en `cargo test --all` (exit 101); la anotación del check no nombraba el test. Tras añadir el paso de comentario-diagnóstico, la tirada `46742443773` (commit `ec86211`) quedó **verde**: `cargo check --all-targets`, `cargo test --all` (166 pasaron, 2 ignorados) y `cargo build --release`.
-- No se pudo ejecutar cargo en este entorno (sin toolchain de Rust): las garantías de compilación/test de v0.3.0 dependen de la tirada de CI que corre con estos commits; si falla por fmt o por una aserción nueva, se corrige en este mismo PR.
+- No se pudo ejecutar cargo en este entorno (sin toolchain de Rust): las garantías de compilación/test de v0.3.0 las da la tirada de CI del commit `96cff67` (run `46743159888`): `cargo check --all-targets`, `cargo test --all` y `cargo build --release`, **verde**.
 - Comprobaciones hechas aquí y por escrito: recuentos 500/200, balance de llaves/paréntesis en los archivos tocados, revisión manual del diff completo y tests nuevos para `review` (parseo, transiciones, validación "una sola in_progress aunque haya review").
