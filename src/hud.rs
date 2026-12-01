@@ -220,6 +220,8 @@ struct Ui {
     sub_view: Option<String>,
     sub_scroll: usize,
     sub_text: Option<(Instant, String)>,
+    /// Aviso efimero dentro de la vista de chat del subagente (p. ej. "mensaje entregado").
+    sub_notice: Option<(Instant, String)>,
     /// Razonamiento que el modelo esta escribiendo ahora: se pinta aparte, no en el registro.
     thought: String,
     /// Ultima actividad de cada subagente (id -> linea), para el panel sin inundar el registro.
@@ -279,6 +281,7 @@ impl Ui {
             sub_view: None,
             sub_scroll: 0,
             sub_text: None,
+            sub_notice: None,
             thought: String::new(),
             sub_act: HashMap::new(),
             queued: 0,
@@ -2021,7 +2024,7 @@ fn draw_main(g: &mut Grid, r: Rect, ui: &mut Ui, s: &Status, ms: u128) {
     };
     if let Some(id) = ui.sub_view.clone() {
         title = format!(" \u{2261} chat subagente \u{00b7} {id}");
-        right = "volver \u{2715} ".to_string();
+        right = "esc vuelve · Enter envía ".to_string();
     }
     if width_of(&right) + bw + 20 > r.w {
         right.clear();
@@ -2093,7 +2096,8 @@ fn draw_main(g: &mut Grid, r: Rect, ui: &mut Ui, s: &Status, ms: u128) {
 }
 
 /// Vista del chat de un subagente: muestra su transcripcion completa (tarea, herramientas,
-/// respuesta) leyendo su fichero de chat. Esc, la tecla q o pulsar "volver" cierran la vista.
+/// respuesta) leyendo su fichero de chat. Con texto en el buffer, Enter se lo envia al agente;
+/// Esc (o 'q' con el buffer vacio) o pulsar "volver" cierran la vista.
 fn draw_sub_chat(g: &mut Grid, r: Rect, ui: &mut Ui, id: &str, sbx: usize) {
     let fresh = ui
         .sub_text
@@ -2126,6 +2130,18 @@ fn draw_sub_chat(g: &mut Grid, r: Rect, ui: &mut Ui, id: &str, sbx: usize) {
     for (i, row) in rows[start..end].iter().enumerate() {
         g.cells(r.x, r.y + i, row, r.w);
     }
+    // Aviso efimero (mensaje entregado o error) sobre la ultima fila de la vista.
+    if let Some((t, msg)) = &ui.sub_notice {
+        if t.elapsed() < Duration::from_secs(5) && r.h > 0 {
+            g.text(
+                r.x,
+                r.y + r.h - 1,
+                &fit(msg, r.w),
+                on_bg(WARN, BAR, true),
+                r.w,
+            );
+        }
+    }
     scrollbar(g, sbx, r.y, r.h, total, r.h, ui.sub_scroll);
 }
 
@@ -2153,12 +2169,14 @@ fn draw_input(g: &mut Grid, r: Rect, ui: &Ui, side: bool) -> Option<(usize, usiz
         }
     }
     if ui.buf.is_empty() {
-        let ph = if idle {
-            "escribe una tarea o / para comandos"
+        let ph = if let Some(id) = &ui.sub_view {
+            format!("mensaje para {id}; Enter envia · esc vuelve")
+        } else if idle {
+            "escribe una tarea o / para comandos".to_string()
         } else {
-            "trabajando\u{2026} escribe y enter para dejarlo en cola al orquestador"
+            "trabajando\u{2026} escribe y enter para dejarlo en cola al orquestador".to_string()
         };
-        g.text(x0 + pw + 1, r.y + 1, ph, st(FAINT), tw.saturating_sub(1));
+        g.text(x0 + pw + 1, r.y + 1, &ph, st(FAINT), tw.saturating_sub(1));
     }
     if r.h >= 4 {
         let keys = if side {
@@ -3161,18 +3179,45 @@ fn key(k: KeyEvent) {
         }
         let page = ui.log_h.saturating_sub(2).max(1);
         let busy = ui.busy.is_some();
-        // Con el chat de un subagente abierto, esc o q vuelven al registro y Re Pag/Av Pag lo desplazan.
+        // Con el chat de un subagente abierto: Enter envia lo escrito a ese agente, esc vuelve
+        // al registro y Re Pag/Av Pag lo desplazan. 'q' cierra solo con el buffer vacio (si no, no
+        // se podria escribir un mensaje que empiece por q).
         if ui.sub_view.is_some() {
             match k.code {
                 KeyCode::Esc => {
                     ui.sub_view = None;
                     ui.sub_text = None;
+                    ui.sub_notice = None;
                     return;
                 }
-                KeyCode::Char('q') => {
+                KeyCode::Char('q') if ui.buf.is_empty() && !ctrl => {
                     ui.sub_view = None;
                     ui.sub_text = None;
+                    ui.sub_notice = None;
                     return;
+                }
+                KeyCode::Enter if !alt && !shift => {
+                    let texto: String = ui
+                        .buf
+                        .iter()
+                        .collect::<String>()
+                        .trim()
+                        .to_string();
+                    if !texto.is_empty() {
+                        let id = ui.sub_view.clone().unwrap_or_default();
+                        ui.clear_input();
+                        match crate::subagent::send_message(&id, "lider", &texto) {
+                            Ok(msg) => {
+                                ui.sub_notice = Some((Instant::now(), format!("\u{2713} {msg}")))
+                            }
+                            Err(e) => {
+                                ui.sub_notice = Some((Instant::now(), format!("\u{2717} {e}")))
+                            }
+                        }
+                        // El aviso se ve en la vista; el transcript se refresca en el proximo tick.
+                        ui.sub_text = None;
+                        return;
+                    }
                 }
                 KeyCode::PageUp => {
                     ui.sub_scroll += page;

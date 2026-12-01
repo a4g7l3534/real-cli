@@ -72,7 +72,10 @@ El reparto es lo que evita que dos agentes se pisen:
   sólo valía el id.
 - **El registro es del orquestador.** La salida de los subagentes ya no inunda el registro: cada
   uno deja su última actividad en su fila del panel AGENTES y su chat completo se abre al pulsarla
-  (o con `/agents`). El razonamiento del modelo se pinta en su propio bloque, debajo del registro.
+  (o con `/agents`). Con el chat de un subagente abierto puedes escribir y pulsar **Enter** para
+  hablar con ese agente en el acto (Esc vuelve al registro; `q` cierra solo con el buffer vacío);
+  lo que envíes llega a su buzón y lo aplica al terminar su paso en curso. El razonamiento del
+  modelo se pinta en su propio bloque, debajo del registro.
 
 El panel AGENTES sólo aparece mientras hay agentes trabajando: al arrancar (sin agentes) no ocupa
 sitio y el lateral queda para el trabajo del orquestador.
@@ -128,7 +131,8 @@ conversación no se pierde:
   se lanzan en segundo plano y devuelven su id al momento; el informe llega solo al orquestador
   cuando el agente termina. `collect` y `wait` dentro de un script tampoco esperan salvo que se lo
   pidan. Mientras el agente trabaja, `/msg` y
-  `/agents stop` se atienden en el acto.
+  `/agents stop` se atienden en el acto, y desde el chat del agente (clic en su fila o `/agents`)
+  escribes y pulsas Enter para escribirle sin tocar al orquestador.
 - **Esc** corta de verdad: el motor cancela su turno y, además, una marca por sesión hace que los
   comandos, scripts y subagentes en marcha se paren en el acto. Antes un `codemode` o un `bash`
   largo seguía corriendo y la sesión se quedaba ocupada sin poder hablar con el agente.
@@ -180,7 +184,8 @@ REAL_BACKEND=custom REAL_ACP_CMD="python3 scripts/fake-acp-agent.py" \
   permisos mínimos y el comentario automático del extracto del log cuando los tests fallan.
   Lo demás cruzado con los cuatro repos ya existía (plan de solo lectura y `Tab` estilo
   opencode, flujo ODD estilo gentle-shell, aislamiento de config en `~/.jarvis`); el detalle
-  está en `CAMBIOS.md` §15.
+  está en `CAMBIOS.md` §15. En **v0.4.0** (§16) el modo orquestador full delegation permite
+  hablar con cada agente desde su chat (Enter envía sin tocar al orquestador).
 
 ## Desarrollo y verificación
 
