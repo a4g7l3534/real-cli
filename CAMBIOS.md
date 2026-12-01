@@ -111,3 +111,24 @@ Se toma el modelo de `Gentleman-Programming/gentle-shell` (su *full delegation m
 - No se pudo ejecutar cargo en este entorno (sin toolchain de Rust instalado y sin acceso a crates.io): la compilación, los tests y `cargo fmt` los corre CI (`.github/workflows/ci.yml`) en cada PR/push.
 - Comprobaciones hechas aquí y por escrito: recuento `grep -cE '^[0-9]+\.'` exacto (500/500 en research-500, 200/200 reconstruidos), balance de llaves/paréntesis en los archivos nuevos, relectura manual de todo el diff, y pruebas unitarias nuevas para `snapshot` (restaura contenido previo, borra lo creado, deshace el propio rewind, error sin historia) y `status` (JSON atómico legible).
 - Pendiente declarado: `cargo check --all-targets`, `cargo test --all` y `cargo build --release` en CI. Si fallan por fmt, ejecutar `cargo fmt --all` localmente y re-empujar.
+
+## 15. Qué se adoptó de los cuatro repos de referencia (v0.3.0)
+
+Lectura de los README y del layout de los cuatro repos sugeridos (consulta 2026-12-01):
+[opencode](https://github.com/anomalyco/opencode),
+[gentle-shell](https://github.com/Gentleman-Programming/gentle-shell),
+[pandacode](https://github.com/aicodeking/pandacode) y
+[free-pi-cli](https://github.com/dennisonbertram/free-pi-cli).
+
+- **PandaCode → estado `review` en la herramienta todo** (su tablero Pending → In progress → Review → Settled). `review` = terminado pero sin verificar: no cuenta como trabajo activo, bloquea la respuesta como `pending` hasta cerrarse y solo pasa a `completed` con evidencia observada (o vuelve a `in_progress` si la revisión lo devuelve). Archivos: `tasklist.rs` (parseo, transiciones, validación, contexto), `mcp.rs` (esquema y `[?]`), `hud.rs` (`◐`), `main.rs` (prompts y ronda de "aún quedan tareas"). Lo demás de su tablero ya existía: perfiles con nombre (`/real:profiles`, como sus conexiones nombradas) y el tablero de equipo con `in_review` (`team.rs`); su "turn-changes review" ya existe aquí como `/rewind`.
+- **opencode → build/plan y Tab**: ya existía y se conserva (`--plan`, `PLAN_PROMPT` de solo lectura, `Tab` con el buffer vacío cambia de agente). El intercambio `@general` tampoco faltaba: está en el prompt base. Sin cambios de código.
+- **free-pi-cli → CI con `permissions` mínimo y diagnóstico**: `contents: read` arriba; `pull-requests: write` solo para el paso que comenta en el PR el extracto del log cuando fallan los tests (así el nombre del test que rompía dejó de ser invisible). Su aislamiento de config en `~/.free-pi/agent` ya lo tiene Real CLI en `~/.jarvis`; el JWT de free-pi-cli es efímero en sesión, y el token de `real compartir` lo es en memoria: no hay archivos de credenciales en disco a los que aplicar 0600. No existe código que abra URLs (verificado con `grep -rn "xdg-open\|open::\|browser" src/`, sin resultados), así que no hay `safeBrowserUrl` ni escape de metacaracteres que portar.
+- **gentle-shell → ODD**: ya existía (`/odd`, `/odd resume <feature>`); la regla de evidencia antes de cerrar se refuerza ahora con el estado `review` del todo. Sin cambios adicionales.
+- **Correcciones en el camino**: (1) el test `ext::tests::el_material_de_estilo_viaja_en_el_exe` fallaba en CI con exit 101 porque la aserción esperaba el literal "Las 20 reglas deducidas" y la síntesis reconstruida encabeza con "20 reglas documentadas"; aserción corregida (`ec86211`). (2) `Cargo.lock` seguía en 0.1.4 tras el bump a 0.2.0; alineado (ahora **0.3.0**). (3) `.github/workflows/ci.yml` guarda `test-output.log` con `tee` y, si falla, comenta en el PR las líneas de fallo.
+- Versión **0.3.0**.
+
+## Verificado en esta versión (2026-12-01, v0.3.0)
+
+- CI del PR #1: las tiradas `46741225954` y `46741988737` fallaron en `cargo test --all` (exit 101); la anotación del check no nombraba el test. Tras añadir el paso de comentario-diagnóstico, la tirada `46742443773` (commit `ec86211`) quedó **verde**: `cargo check --all-targets`, `cargo test --all` (166 pasaron, 2 ignorados) y `cargo build --release`.
+- No se pudo ejecutar cargo en este entorno (sin toolchain de Rust): las garantías de compilación/test de v0.3.0 dependen de la tirada de CI que corre con estos commits; si falla por fmt o por una aserción nueva, se corrige en este mismo PR.
+- Comprobaciones hechas aquí y por escrito: recuentos 500/200, balance de llaves/paréntesis en los archivos tocados, revisión manual del diff completo y tests nuevos para `review` (parseo, transiciones, validación "una sola in_progress aunque haya review").

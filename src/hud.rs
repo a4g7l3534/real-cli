@@ -101,7 +101,7 @@ pub struct Status {
     pub auto_pct: usize,
     /// Resumen del modo equipo ("EQUIPO 1/2 trabajando · 3/5 tareas"); vacio si esta apagado.
     pub team: String,
-    /// Lista persistente del trabajo actual: (contenido, pending|in_progress|completed).
+    /// Lista persistente del trabajo actual: (contenido, pending|in_progress|review|completed).
     pub todos: Vec<(String, String)>,
 }
 
@@ -2488,6 +2488,7 @@ fn box_activity(g: &mut Grid, r: Rect, ui: &mut Ui, s: &Status, ms: u128, gh: us
                     },
                     WARN,
                 ),
+                "review" => ("\u{25d0}", WARN),
                 "error" => ("!", BAD),
                 _ => ("\u{25cb}", DIM),
             };

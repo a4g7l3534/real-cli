@@ -174,6 +174,13 @@ REAL_BACKEND=custom REAL_ACP_CMD="python3 scripts/fake-acp-agent.py" \
   Kilo Code, OpenHands, Vibe). `research-500/SINTESIS.md` los deduplica en 20 reglas con lo que se
   aplicó en v0.2.0 y lo que queda en roadmap (LSP, repo map, response-style packs, hooks con matchers).
 - `research-200/` es la reconstrucción del corpus de estilo (ver `research-200/SINTESIS.md`).
+- **v0.3.0** adopta de [PandaCode](https://github.com/aicodeking/pandacode) el estado `review`
+  en la lista de tareas (terminado sin verificar: bloquea como `pending` hasta cerrarse con
+  evidencia), y de [free-pi-cli](https://github.com/dennisonbertram/free-pi-cli) el CI con
+  permisos mínimos y el comentario automático del extracto del log cuando los tests fallan.
+  Lo demás cruzado con los cuatro repos ya existía (plan de solo lectura y `Tab` estilo
+  opencode, flujo ODD estilo gentle-shell, aislamiento de config en `~/.jarvis`); el detalle
+  está en `CAMBIOS.md` §15.
 
 ## Desarrollo y verificación
 

@@ -81,9 +81,14 @@ fn parse_item(value: &Value) -> Result<Item, String> {
         .as_str()
         .ok_or("cada tarea necesita status")?
         .to_string();
-    if !matches!(status.as_str(), "pending" | "in_progress" | "completed") {
+    // Estados del tablero de PandaCode: pending -> in_progress -> review -> completed.
+    // `review` = terminado pero sin verificar; solo se cierra con evidencia (completed).
+    if !matches!(
+        status.as_str(),
+        "pending" | "in_progress" | "review" | "completed"
+    ) {
         return Err(format!(
-            "estado invalido para \"{content}\": {status}; usa pending, in_progress o completed"
+            "estado invalido para \"{content}\": {status}; usa pending, in_progress, review o completed"
         ));
     }
     Ok(Item { content, status })
@@ -182,14 +187,20 @@ fn validate(items: &[Item]) -> Result<(), String> {
         .iter()
         .filter(|item| item.status == "in_progress")
         .count();
-    let unfinished = items.iter().any(|item| item.status != "completed");
-    if unfinished && active != 1 {
+    // review no cuenta como trabajo activo: mientras quede algo por hacer debe existir
+    // exactamente una tarea in_progress; si solo quedan review, ninguna puede estar activa.
+    let por_hacer = items
+        .iter()
+        .any(|item| matches!(item.status.as_str(), "pending" | "in_progress"));
+    if por_hacer && active != 1 {
         return Err(
             "mientras haya trabajo debe existir exactamente una tarea in_progress".to_string(),
         );
     }
-    if !unfinished && active != 0 {
-        return Err("una lista terminada no puede tener tareas in_progress".to_string());
+    if !por_hacer && active != 0 {
+        return Err(
+            "una lista sin trabajo pendiente no puede tener tareas in_progress".to_string(),
+        );
     }
     Ok(())
 }
@@ -209,7 +220,14 @@ fn validate_transition(old: &[Item], new: &[Item]) -> Result<(), String> {
         })?;
         let valid = match previous.status.as_str() {
             "pending" => matches!(current.status.as_str(), "pending" | "in_progress"),
-            "in_progress" => matches!(current.status.as_str(), "in_progress" | "completed"),
+            "in_progress" => matches!(
+                current.status.as_str(),
+                "in_progress" | "review" | "completed"
+            ),
+            "review" => matches!(
+                current.status.as_str(),
+                "review" | "in_progress" | "completed"
+            ),
             "completed" => current.status == "completed",
             _ => false,
         };
@@ -280,7 +298,7 @@ pub fn unfinished(key: &str) -> Result<Vec<Item>, String> {
 
 pub fn context(key: &str) -> String {
     let state = load(key).unwrap_or_default();
-    let mut out = String::from("[Control obligatorio de Real] Antes de implementar, ajustar, ejecutar o cambiar algo, llama a todo con la lista completa y exactamente una tarea in_progress. Actualiza la lista inmediatamente al terminar cada parte. No quites, renombres ni saltes tareas; no respondas mientras quede alguna pendiente.");
+    let mut out = String::from("[Control obligatorio de Real] Antes de implementar, ajustar, ejecutar o cambiar algo, llama a todo con la lista completa y exactamente una tarea in_progress. Usa review para lo terminado pero aun no verificado y completed (cerrado) solo con evidencia observada. Actualiza la lista inmediatamente al terminar cada parte. No quites, renombres ni saltes tareas; no respondas mientras quede alguna pending, in_progress o review.");
     if !state.items.is_empty() {
         out.push_str(" Lista conservada del trabajo anterior:");
         for item in state.items {
@@ -364,6 +382,35 @@ mod tests {
             &[item("leer", "pending"), item("editar", "in_progress")]
         )
         .is_err());
+    }
+
+    #[test]
+    fn review_es_un_estado_intermedio_antes_de_completed() {
+        assert!(parse_item(&json!({"content":"uno", "status":"review"})).is_ok());
+        // pending no puede saltarse a review ni a completed
+        let old = vec![item("leer", "pending")];
+        assert!(validate_transition(&old, &[item("leer", "review")]).is_err());
+        assert!(validate_transition(&old, &[item("leer", "completed")]).is_err());
+        // in_progress si puede ir a review, y review espera evidencia para cerrarse
+        let old = vec![item("leer", "in_progress")];
+        assert!(validate_transition(&old, &[item("leer", "review")]).is_ok());
+        let old = vec![item("leer", "review")];
+        assert!(validate_transition(&old, &[item("leer", "completed")]).is_ok());
+        assert!(validate_transition(&old, &[item("leer", "in_progress")]).is_ok());
+        assert!(validate_transition(&old, &[item("leer", "pending")]).is_err());
+        // review cuenta como sin terminar pero no como trabajo activo
+        let solo_review = vec![item("leer", "review")];
+        assert!(validate(&solo_review).is_ok());
+        assert!(solo_review.iter().any(|i| i.status != "completed"));
+    }
+
+    #[test]
+    fn validar_falta_una_unica_activa_aunque_haya_review() {
+        // solo review: ninguna in_progress y es valido
+        assert!(validate(&[item("a", "review"), item("b", "completed")]).is_ok());
+        // queda trabajo por hacer: sigue exigiendo una in_progress
+        assert!(validate(&[item("a", "review"), item("b", "pending")]).is_err());
+        assert!(validate(&[item("a", "review"), item("b", "in_progress")]).is_ok());
     }
 
     #[test]
