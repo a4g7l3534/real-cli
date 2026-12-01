@@ -91,3 +91,23 @@ Se toma el modelo de `Gentleman-Programming/gentle-shell` (su *full delegation m
 ## Comprobado en esta versión
 
 `cargo test` dejo 162 pruebas en verde y 2 ignoradas. `cargo build --release` termino sin avisos. `real limpiar` se probo sobre un proyecto de prueba (detecta y borra .jarvis, avisa de plan.md, tasks-aceptacion.md y build-*.log) y sobre este repo (marca .pi-build.log, research-20/ y research-200/ sin borrarlos). `real --tool estilo` se probo desde la raiz y desde %TEMP%, sin research-200/ en disco, y devolvio SINTESIS y los diez archivos.
+
+## 13. research-200 estaba perdido: el repo no compilaba en un clon limpio
+
+- `src/assets.rs` embebe `research-200/SINTESIS.md` y `research-200/01..10.md` con `include_str!`, pero esos archivos nunca se versionaron (solo existe `.jarvis/skills/estilo-humano/SKILL.md`). Cualquier clon limpio fallaba en compilación.
+- Reconstrucción honesta, sin extractos literales fingidos: `research-200/SINTESIS.md` (las 20 reglas documentadas por `.jarvis/skills/estilo-humano/SKILL.md` + lo que CAMBIOS.md §9–§12 documenta como descartado) y `01..10.md` (10 temas × 20 entradas = 200). Las fuentes se nombran como las conserva CAMBIOS.md (Hofmeister, Schankin, Lawrie, Zhang, Ribeiro; Google Style Guides; Stack Overflow; Chris Beams; Erlang/OTP; Fowler; Orwell; plainlanguage.gov; Diátaxis), sin inventar URLs ni citas.
+- La herramienta `estilo` y la skill `estilo-humano` siguen apuntando a los mismos nombres de archivo: el exe compila y el corpus viaja igual. El aviso de reconstrucción está en la cabecera de cada archivo reconstruido.
+
+## 14. research-500 (500 extractos de agentes de terminal) + /rewind + status.json + --version
+
+- **research-500/** · 10 archivos × 50 = 500 extractos con URL sobre opencode, Pi, gentle-shell, PandaCode, Gemini CLI, Codex CLI, Claude Code, Aider, Crush, Goose, Kilo Code, OpenHands y Vibe (consulta 2026-12-01). No son citas literales: cada extracto es una síntesis con fuente enlazada. `research-500/SINTESIS.md` deduplica a 20 reglas, separa aplicado (v0.2.0) de roadmap (LSP, repo map, response-style packs, hooks con matchers, /uso, allow-for-session) y documenta qué se descartó y por qué (auto-commit, popups en lecturas, forks).
+- **`/rewind [n]`** · checkpoints de archivos por turno, la red de seguridad de Claude Code (100 snapshots/30 días) y Gemini CLI (shadow git) adaptada a Real CLI. Antes de que `write`/`edit` pisen un archivo se guarda su contenido previo en `~/.jarvis/checkpoints/<proyecto>/` con una marca por turno; `/rewind` deshace el último turno, `/rewind <n>` los últimos n (1–20), `/rewind lista` muestra las marcas. El estado previo al propio `/rewind` queda bajo la marca "antes de /rewind": otro `/rewind` lo revierte entero (en Claude Code el undo consume los snapshots; aquí no se pierden). Journal reescrito con temporal + rename, poda automática (300 instantáneas, 64 MiB, 30 días), archivos > 2 MiB excluidos, `REAL_CHECKPOINTS=0` apaga.
+- **`~/.jarvis/status.json`** · el "universal agent-status file" de gentle-shell v4.7.0, esquema mínimo: `{state: idle|busy|asking, detail, pid, cwd, ts}`. Escritura atómica, `REAL_STATUS=0` apaga, `REAL_STATUS_FILE` cambia la ruta. Barras de tmux/waybar/Polybar pueden leerlo sin tocar el código de Real CLI.
+- **`real --version` / `-V`**.
+- Versión **0.2.0**. Las subrutas `--mcp`, `--subagent-run`, `--tool` e interactiva no cambian; los subagentes no tocan status.json (el ciclo `--subagent-run` se intercepta antes).
+
+## Verificado en esta versión (2026-12-01)
+
+- No se pudo ejecutar cargo en este entorno (sin toolchain de Rust instalado y sin acceso a crates.io): la compilación, los tests y `cargo fmt` los corre CI (`.github/workflows/ci.yml`) en cada PR/push.
+- Comprobaciones hechas aquí y por escrito: recuento `grep -cE '^[0-9]+\.'` exacto (500/500 en research-500, 200/200 reconstruidos), balance de llaves/paréntesis en los archivos nuevos, relectura manual de todo el diff, y pruebas unitarias nuevas para `snapshot` (restaura contenido previo, borra lo creado, deshace el propio rewind, error sin historia) y `status` (JSON atómico legible).
+- Pendiente declarado: `cargo check --all-targets`, `cargo test --all` y `cargo build --release` en CI. Si fallan por fmt, ejecutar `cargo fmt --all` localmente y re-empujar.

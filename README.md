@@ -23,6 +23,7 @@ real                    # modo interactivo (pantalla completa; --classic para la
 real "tu tarea"         # ejecuta una tarea y termina
 real login [motor]      # inicia sesión en un motor
 real --motores          # lista los motores disponibles
+real --version          # muestra la version
 real compartir [carpeta]  # comparte el proyecto por MCP con token
 real limpiar [carpeta]    # lista el residuo de sesion que dejo la IA; --aplicar lo borra, --todos barre los proyectos ya visitados
 real --tool estilo '{}'   # lee el corpus de estilo embebido: SINTESIS, o archivo 01..10
@@ -135,6 +136,25 @@ conversación no se pierde:
 `REAL_MCP_DIRECT=1` vuelve al comportamiento antiguo (los servidores de `mcp.json` se los pasa al
 motor al abrir la sesión, sin recarga en caliente).
 
+## Checkpoints por turno (/rewind)
+
+Antes de que las herramientas `write` y `edit` pisen un archivo, se guarda su contenido previo en
+`~/.jarvis/checkpoints/<proyecto>/` junto con una marca por turno. `/rewind` sin argumentos deshace
+todos los cambios de archivos del ultimo turno; `/rewind <n>` deshace los ultimos n turnos (1-20) y
+`/rewind lista` muestra las marcas recientes con su antigüedad. El propio `/rewind` guarda el estado
+previo al deshacer bajo la marca "antes de /rewind", asi que otro `/rewind` lo revierte entero.
+
+Limites, igual que en Claude Code: solo cubre lo que escriben `write` y `edit` (un `rm` por bash o un
+borrado hecho fuera del agente no se puede deshacer aqui), los archivos de mas de 2 MiB no se copian y
+el journal se poda solo (300 instantaneas, 64 MiB, 30 dias por proyecto). `REAL_CHECKPOINTS=0` apaga
+los checkpoints. Para todo lo demas esta git.
+
+## Estado para barras de tmux/waybar
+
+Cada turno y cada permiso actualizan `~/.jarvis/status.json` con `{state, detail, pid, cwd, ts}`
+(`state`: `idle`, `busy` o `asking`). Es atomico (temporal + rename) y cualquier herramienta de la
+terminal puede leerlo; `REAL_STATUS=0` lo apaga y `REAL_STATUS_FILE=/ruta` cambia la ruta.
+
 ## Probar sin un motor real
 
 El motor `custom` acepta cualquier comando ACP, así que el agente de mentira de `scripts/fake-acp-agent.py` sirve para probar
@@ -146,6 +166,14 @@ REAL_BACKEND=custom REAL_ACP_CMD="python3 scripts/fake-acp-agent.py" \
 ```
 
 `real --tool <herramienta> '<json>'` ejecuta cualquier herramienta del servidor MCP desde la terminal.
+
+## Investigación
+
+- `research-500/` reúne 500 extractos con URL sobre los agentes y harnesses de la terminal
+  (opencode, Pi, gentle-shell, PandaCode, Gemini CLI, Codex CLI, Claude Code, Aider, Crush, Goose,
+  Kilo Code, OpenHands, Vibe). `research-500/SINTESIS.md` los deduplica en 20 reglas con lo que se
+  aplicó en v0.2.0 y lo que queda en roadmap (LSP, repo map, response-style packs, hooks con matchers).
+- `research-200/` es la reconstrucción del corpus de estilo (ver `research-200/SINTESIS.md`).
 
 ## Desarrollo y verificación
 

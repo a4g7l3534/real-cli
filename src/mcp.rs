@@ -1082,6 +1082,7 @@ pub(crate) fn t_write0(a: &Value) -> Result<String, String> {
     let p = PathBuf::from(s(a, "path")?);
     let c = s(a, "content")?;
     crate::claims::claim(&p)?;
+    crate::snapshot::record(&p);
     if let Some(par) = p.parent() {
         if !par.as_os_str().is_empty() {
             fs::create_dir_all(par).map_err(|e| e.to_string())?;
@@ -1102,6 +1103,7 @@ fn t_edit(a: &Value) -> Result<String, String> {
 pub(crate) fn t_edit0(a: &Value) -> Result<String, String> {
     let p = PathBuf::from(s(a, "path")?);
     crate::claims::claim(&p)?;
+    crate::snapshot::record(&p);
     let raw = fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
     let crlf = raw.contains("\r\n");
     let text = raw.replace("\r\n", "\n");
