@@ -88,7 +88,8 @@ fn pump<R: Read + Send + 'static>(mut r: R, buf: Arc<Mutex<Vec<u8>>>) {
                     if let Ok(mut g) = buf.lock() {
                         g.extend_from_slice(&chunk[..n]);
                         if g.len() > MAX_TERM_BUF {
-                            let keep = g.split_off(g.len() - MAX_TERM_BUF / 2);
+                            let at = g.len() - MAX_TERM_BUF / 2;
+                            let keep = g.split_off(at);
                             *g = keep;
                         }
                     }
