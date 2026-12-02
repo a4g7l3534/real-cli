@@ -1,0 +1,12 @@
+import { defineConfig } from 'vite';
+
+// Misma filosofía que PandaCode: webview del sistema, sin framework, Vite pelado.
+export default defineConfig({
+  clearScreen: false,
+  server: {
+    port: 1420,
+    strictPort: true,
+    watch: { ignored: ['**/src-tauri/**'] },
+  },
+  build: { target: 'es2022' },
+});

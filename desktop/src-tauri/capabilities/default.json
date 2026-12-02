@@ -1,0 +1,6 @@
+{
+  "identifier": "main-capability",
+  "description": "Ventana principal del espacio de trabajo",
+  "webviews": ["main"],
+  "permissions": ["core:default"]
+}

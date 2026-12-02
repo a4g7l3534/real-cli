@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -26,6 +27,80 @@ jobs:
       - name: Compile
         run: cargo check --all-targets
       - name: Test
-        run: cargo test --all
+        run: |
+          set -o pipefail
+          cargo test --all 2>&1 | tee test-output.log
+      - name: Dejar el log del fallo en el PR
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo '### Fallo de CI en `cargo test --all`'
+            echo '```'
+            grep -E 'failures:|FAILED|panicked|error|test result' test-output.log | head -100
+            echo '```'
+          } > /tmp/ci-fails.md
+          gh pr comment ${{ github.event.pull_request.number }} --body-file /tmp/ci-fails.md
       - name: Release build
         run: cargo build --release
+  desktop-web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Instalar dependencias
+        working-directory: desktop
+        run: npm ci
+      - name: Typecheck + build
+        working-directory: desktop
+        run: npm run build
+
+  desktop-rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      - name: Dependencias del sistema (Tauri)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+      # Tauri incrusta el frontend compilado: dist/ debe existir antes de que corra cargo
+      # (misma nota que PandaCode en su CI).
+      - name: Frontend (genera dist/)
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run build
+      - name: cargo check (escritorio)
+        working-directory: desktop/src-tauri
+        run: |
+          set -o pipefail
+          cargo check 2>&1 | tee /tmp/desktop-rust.log
+      - name: Publicar el extracto del fallo en el PR
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo '### Fallo de CI en `cargo check` (desktop-rust)'
+            echo '```'
+            sed 's/\x1b\[[0-9;]*m//g' /tmp/desktop-rust.log | tail -160
+            echo '```'
+          } > /tmp/ci-desktop-fails.md
+          gh pr comment ${{ github.event.pull_request.number }} --body-file /tmp/ci-desktop-fails.md

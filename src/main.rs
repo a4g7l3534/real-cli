@@ -17,6 +17,8 @@ mod mcpc;
 mod profiles;
 mod refusal;
 mod share;
+mod snapshot;
+mod status;
 mod style;
 mod subagent;
 mod tasklist;
@@ -106,7 +108,7 @@ const WHITE: &str = "\x1b[38;2;255;240;200m";
 const BOLD: &str = "\x1b[1m";
 const RST: &str = "\x1b[0m";
 
-const COMMANDS: [(&str, &str); 29] = [
+const COMMANDS: [(&str, &str); 30] = [
     ("/sessions", "retomar una sesi\u{f3}n anterior"),
     ("/plan", "modo plan: solo lectura"),
     ("/build", "modo build: edita y ejecuta"),
@@ -176,6 +178,10 @@ const COMMANDS: [(&str, &str); 29] = [
     ),
     ("/new", "nueva sesión"),
     ("/clear", "limpiar la pantalla"),
+    (
+        "/rewind",
+        "deshacer los cambios del ultimo turno (checkpoint por turno); /rewind lista muestra las marcas",
+    ),
     ("/help", "mostrar ayuda"),
     ("/exit", "salir"),
 ];
@@ -200,11 +206,13 @@ Opciones:
   --plan       arranca en modo plan (solo lectura)\n  --classic    usa la interfaz en línea de antes en vez de la pantalla completa (o REAL_CLASSIC=1)
   --motor <m>  usa ese motor solo esta vez (o REAL_BACKEND=<m>)
   --motores    lista los motores y cómo se inicia sesión en cada uno\n  -h, --help   muestra esta ayuda
+  -V, --version muestra la version
 
 En modo interactivo: F1 ayuda, F2 o /model para elegir el modelo, F3 o /think para el pensamiento,
 F4 muestra u oculta el panel de métricas. Re Pág / Av Pág o la rueda desplazan el registro,
 y sobre el lateral F5/F6 mueven la lista de tareas y F7/F8 la de subagentes (la rueda también).
 /plan y /build cambian de modo, /tools lista las herramientas propias, /agents los subagentes.
+/rewind [n] deshace los cambios de los ultimos n turnos (1 por defecto) restaurando los archivos a como estaban antes; /rewind lista muestra las marcas. El propio /rewind se puede deshacer con otro /rewind.
 /msg <id|lider|todos> <texto> escribe a un subagente en segundo plano: sigue vivo y responde en el mismo contexto.
 /agents muestra los tipos de subagente y el estado de los de esta sesión; /agents stop <id|todos> los para y /agents limpiar borra los terminados.
 Los subagentes independientes corren en paralelo (hasta JARVIS_SUB_MAX a la vez, 8 por defecto) y los de segundo plano entregan su resultado solos, aunque no escribas nada.
@@ -317,7 +325,7 @@ static SUB_VIEW: AtomicBool = AtomicBool::new(true);
 /// Hay un turno o un /sub en curso: el lector del registro de subagentes puede escribir en pantalla.
 static LIVE_ON: AtomicBool = AtomicBool::new(false);
 
-const BASE_PROMPT: &str = "You are jarvis-code, a terminal coding agent. Work in the current directory. Prefer the tools of the jarvis MCP server (read, write, edit, list, glob, grep, bash, todo, webfetch, subagent, codemode). Decide by yourself when to use subagents: the user never has to ask or type /sub. Call subagent on your own initiative whenever it helps. Use explore for any search or reading across more than two or three files, review to check your own changes before you finish, and general for independent side tasks that can run in parallel (for example one per module, per file group or per Minecraft version). When two or more pieces are independent, send them in ONE call as subagent {\"tasks\":[{\"agent\":\"explore\",\"prompt\":\"...\"},{\"agent\":\"general\",\"prompt\":\"...\"}]}: they run at the same time and you get every report in one answer; never give two writing agents the same file. For long work pass background:true to subagent: it returns an id at once, the subagent keeps working with its own context and chat while you keep talking to the user, and its finished result is delivered to you automatically (wait for several at once with subagent {\"action\":\"wait\"}, or collect one early with action collect). A background subagent keeps its session alive: use the message tool with its id for follow-ups, or \"todos\" to broadcast a rule change; it answers in the same context and its messages reach you between turns. Keep agent messages to data, handoffs and errors, never greetings or thanks; after three exchanges with the same agent, escalate the decision to yourself. Pick a different model per subagent with model; the user sets a default with /submodelo. Do small one-step tasks yourself. Before any task that may implement, adjust, execute or change something, call todo before the first mutating tool, even for one-step work. Send the complete ordered list, keep exactly one item in_progress, and update it immediately after each part finishes. Never remove, rename or skip unfinished items, and never answer while an item remains pending or in_progress. Use the think tool to lay out your plan: the concrete steps you will take before a non-trivial change. Use codemode to batch many tool calls. Never rely on your training knowledge for versions, APIs, commands, configuration or setup steps. Before writing or changing code, search the web for the current documentation and the latest stable versions (duckduckgo, context7, fetch and gitmcp MCP servers, or webfetch), look up how the thing is implemented today, and follow what you find even when it contradicts what you remember. If a command or API fails, search the exact error before trying anything else. List the sources and versions you used when you finish. Answer in the user's language, briefly.";
+const BASE_PROMPT: &str = "You are jarvis-code, a terminal coding agent. Work in the current directory. Prefer the tools of the jarvis MCP server (read, write, edit, list, glob, grep, bash, todo, webfetch, subagent, codemode). Decide by yourself when to use subagents: the user never has to ask or type /sub. Call subagent on your own initiative whenever it helps. Use explore for any search or reading across more than two or three files, review to check your own changes before you finish, and general for independent side tasks that can run in parallel (for example one per module, per file group or per Minecraft version). When two or more pieces are independent, send them in ONE call as subagent {\"tasks\":[{\"agent\":\"explore\",\"prompt\":\"...\"},{\"agent\":\"general\",\"prompt\":\"...\"}]}: they run at the same time and you get every report in one answer; never give two writing agents the same file. For long work pass background:true to subagent: it returns an id at once, the subagent keeps working with its own context and chat while you keep talking to the user, and its finished result is delivered to you automatically (wait for several at once with subagent {\"action\":\"wait\"}, or collect one early with action collect). A background subagent keeps its session alive: use the message tool with its id for follow-ups, or \"todos\" to broadcast a rule change; it answers in the same context and its messages reach you between turns. Keep agent messages to data, handoffs and errors, never greetings or thanks; after three exchanges with the same agent, escalate the decision to yourself. Pick a different model per subagent with model; the user sets a default with /submodelo. Do small one-step tasks yourself. Before any task that may implement, adjust, execute or change something, call todo before the first mutating tool, even for one-step work. Send the complete ordered list, keep exactly one item in_progress, set an item to review when it is finished but not yet verified, settle it to completed only with observed evidence, and update the list immediately after each part finishes. Never remove, rename or skip unfinished items, and never answer while an item remains pending, in_progress or review. Use the think tool to lay out your plan: the concrete steps you will take before a non-trivial change. Use codemode to batch many tool calls. Never rely on your training knowledge for versions, APIs, commands, configuration or setup steps. Before writing or changing code, search the web for the current documentation and the latest stable versions (duckduckgo, context7, fetch and gitmcp MCP servers, or webfetch), look up how the thing is implemented today, and follow what you find even when it contradicts what you remember. If a command or API fails, search the exact error before trying anything else. List the sources and versions you used when you finish. Answer in the user's language, briefly.";
 const BUILD_PROMPT: &str = " Mode BUILD: you may edit files and run commands. Verify your changes by running the project's tests or build.";
 /// Para modelos sin pensamiento nativo: la herramienta think es su unico sitio para razonar.
 const THINK_PROMPT: &str = " This model has no native thinking mode: before every non-trivial step call the think tool first and write the plan you will follow (approach, constraints, risks, what to verify), then act on it. Use it again to choose between options and to adjust the plan after a mistake.";
@@ -833,6 +841,9 @@ fn banner() {
         return;
     }
     let width = terminal::size().map(|(w, _)| w as usize).unwrap_or(80);
+    let animate = !env::var("REAL_INTRO")
+        .map(|v| matches!(v.as_str(), "0" | "off" | "no"))
+        .unwrap_or(false);
     let shades: [(u8, u8, u8); 6] = [
         (255, 232, 150),
         (255, 218, 110),
@@ -848,7 +859,9 @@ fn banner() {
             let (r, g, b) = shades[row % shades.len()];
             say!("  {BOLD}\x1b[38;2;{r};{g};{b}m{line}{RST}");
             io::stdout().flush().ok();
-            thread::sleep(Duration::from_millis(50));
+            if animate {
+                thread::sleep(Duration::from_millis(50));
+            }
         }
     } else {
         say!("  {GOLD}{BOLD}REAL CLI{RST}");
@@ -1885,6 +1898,7 @@ impl Acp {
                 };
             }
         }
+        status::set("asking", &title);
         let tinput = ext::tool_input(params["toolCall"]["toolCallId"].as_str().unwrap_or(""));
         let subject = format!("{} {}", title, tinput);
         if let Some(why) = ext::pre_tool(&title, &tinput) {
@@ -1919,6 +1933,7 @@ impl Acp {
             ext::notify("permission_prompt", &format!("Permiso para: {title}"));
         }
         let chosen = if self.auto_yes {
+            status::set("busy", "turno en curso");
             self.emit_line(&format!("  {GREEN}✓{RST} {DIM}permitido: {title}{RST}"));
             find("allow_once").or_else(|| find("allow_always"))
         } else if hud::on() {
@@ -1960,6 +1975,7 @@ impl Acp {
                 _ => find("reject_once"),
             }
         };
+        status::set("busy", "turno en curso");
         match chosen {
             Some(option_id) => json!({ "outcome": "selected", "optionId": option_id }),
             None => json!({ "outcome": "cancelled" }),
@@ -2398,7 +2414,7 @@ fn prompt(acp: &mut Acp, sid: &mut String, text: &str) -> Result<(), String> {
                 .join("; ");
             say!("  {AMBER}\u{21b3}{RST} {DIM}lista: sigue trabajando ({round}/8): {names}{RST}\n");
             ext::turn_start();
-            let follow = format!("[Control de tareas de Real] Aun quedan tareas pendientes: {names}. Continua ahora, actualiza todo al terminar cada parte y no respondas hasta completarlas todas.");
+            let follow = format!("[Control de tareas de Real] Aun quedan tareas sin cerrar (pending, in_progress o review): {names}. Continua ahora, verifica lo que este en review con comandos reales, actualiza todo al terminar cada parte y no respondas hasta completarlas todas.");
             prompt_work(acp, sid, &follow, "", &[])?;
             md_flush();
         }
@@ -2585,6 +2601,9 @@ fn prompt_once(
     monitor_context: bool,
 ) -> Result<PromptEnd, String> {
     acp.refusal_shown = false;
+    // Marca para /rewind: lo que escriban write/edit en este turno se puede deshacer.
+    snapshot::turn_boundary(text);
+    status::set("busy", &model_label());
     let composed = compose(text);
     let composed = ext::with_hooks(composed, extra);
     let text = composed.as_str();
@@ -2627,6 +2646,7 @@ fn prompt_once(
         set_label(&acp.model.clone());
     }
     refresh_usage(sid);
+    status::set("idle", "turno terminado");
     if monitor_context {
         TURN_GROWTH.store(ctx_used().saturating_sub(ctx_before), Ordering::SeqCst);
     }
@@ -3924,11 +3944,16 @@ fn main() -> ExitCode {
                 say!("{HELP}");
                 return ExitCode::SUCCESS;
             }
+            "-V" | "--version" | "version" => {
+                say!("real {}", env!("CARGO_PKG_VERSION"));
+                return ExitCode::SUCCESS;
+            }
             _ => parts.push(a),
         }
     }
     // fija el motor de esta ejecucion: otro proceso de real puede cambiar ~/.jarvis/backend mientras esta corre
     ext::use_backend(&ext::backend());
+    status::set("idle", "esperando");
     if parts.first().map(String::as_str) == Some("login") && parts.len() <= 2 {
         let key = parts.get(1).cloned().unwrap_or_else(ext::backend);
         return match login(&key).and_then(|()| ext::save_backend(&ext::backend())) {
@@ -4054,10 +4079,47 @@ fn main() -> ExitCode {
         }
         hud::echo(&input);
         match input.as_str() {
-            "/exit" | "/salir" => break,
+            "/exit" | "/salir" => {
+                status::set("idle", "saliendo");
+                break;
+            }
             "/clear" => {
                 clear_screen();
                 banner();
+                continue;
+            }
+            s if s == "/rewind" || s.starts_with("/rewind ") || s == "/deshacer" => {
+                let arg = s
+                    .strip_prefix("/rewind")
+                    .map(str::trim)
+                    .unwrap_or("")
+                    .to_lowercase();
+                if arg == "lista" || arg == "list" {
+                    let marks = snapshot::boundaries();
+                    if marks.is_empty() {
+                        say!("  {DIM}no hay checkpoints todavia{RST}\n");
+                    } else {
+                        for m in marks {
+                            say!("  {GOLD}\u{25cf}{RST} {DIM}{m}{RST}");
+                        }
+                    }
+                    continue;
+                }
+                let turns = if arg.is_empty() {
+                    1
+                } else {
+                    match arg.parse::<usize>() {
+                        Ok(n) if (1..=20).contains(&n) => n,
+                        _ => {
+                            say!("  {RED}\u{2717}{RST} {DIM}uso: /rewind [n] (1-20) o /rewind lista{RST}\n");
+                            continue;
+                        }
+                    }
+                };
+                match snapshot::rewind(turns) {
+                    Ok(msg) => say!("  {GREEN}\u{2713}{RST} {DIM}{msg}{RST}\n"),
+                    Err(e) => say!("  {RED}\u{2717}{RST} {DIM}{e}{RST}\n"),
+                }
                 continue;
             }
             "/help" => {
