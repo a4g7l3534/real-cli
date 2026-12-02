@@ -64,8 +64,10 @@ const fn on_bg(fg: Rgb, bg: Rgb, bold: bool) -> Style {
 }
 
 // Fondo con lineas alternas apenas distintas: da el barrido de un monitor CRT sin molestar al leer.
-const BG: Rgb = Rgb(15, 14, 8);
-const BG2: Rgb = Rgb(19, 18, 10);
+const BG: Rgb = Rgb(13, 13, 11);
+const BG2: Rgb = Rgb(18, 17, 13);
+/// Acento frio para estados "vivos" (contraste del oro).
+const TEAL: Rgb = Rgb(116, 198, 206);
 const FG: Rgb = Rgb(232, 200, 104);
 const HI: Rgb = Rgb(255, 224, 128);
 const DIM: Rgb = Rgb(156, 132, 72);
@@ -433,7 +435,7 @@ pub fn start(hooks: Hooks) -> bool {
         EnterAlternateScreen,
         DisableLineWrap,
         EnableBracketedPaste,
-        SetTitle("REAL CLI"),
+        SetTitle(format!("REAL CLI v{}", env!("CARGO_PKG_VERSION"))),
         SetCursorStyle::SteadyBlock
     )
     .is_err()
@@ -1351,10 +1353,10 @@ fn bracket(g: &mut Grid, r: Rect, s: Style) {
     }
     let arm = 2.min((r.w - 2) / 2);
     let (x0, x1, y0, y1) = (r.x, r.x + r.w - 1, r.y, r.y + r.h - 1);
-    g.put(x0, y0, '┌', s);
-    g.put(x1, y0, '┐', s);
-    g.put(x0, y1, '└', s);
-    g.put(x1, y1, '┘', s);
+    g.put(x0, y0, '╭', s);
+    g.put(x1, y0, '╮', s);
+    g.put(x0, y1, '╰', s);
+    g.put(x1, y1, '╯', s);
     for i in 1..=arm {
         g.put(x0 + i, y0, '─', s);
         g.put(x1 - i, y0, '─', s);
@@ -1376,7 +1378,7 @@ fn frame_box(g: &mut Grid, r: Rect, s: Style, double: bool) {
     let (h, v, tl, tr, bl, br) = if double {
         ('═', '║', '╔', '╗', '╚', '╝')
     } else {
-        ('─', '│', '┌', '┐', '└', '┘')
+        ('─', '│', '╭', '╮', '╰', '╯')
     };
     let (x0, x1, y0, y1) = (r.x, r.x + r.w - 1, r.y, r.y + r.h - 1);
     for x in x0 + 1..x1 {
@@ -1797,7 +1799,7 @@ fn frame(ui: &mut Ui, s: &Status, w: usize, h: usize, ms: u128) -> (Grid, Option
         }
     }
     draw_main(&mut g, l.main, ui, s, ms);
-    let mut cursor = draw_input(&mut g, l.input, ui, l.keys.is_some());
+    let mut cursor = draw_input(&mut g, l.input, ui, l.keys.is_some(), ms);
     if let Some(r) = l.side {
         draw_side(&mut g, r, ui, s, ms);
     }
@@ -1891,7 +1893,11 @@ fn header_big(g: &mut Grid, r: Rect, ui: &Ui, s: &Status) {
             r.w.saturating_sub(5),
         );
     }
-    let sx = r.x + 3 + lw + 4;
+    let sx = r.x + 3 + lw + 5;
+    let sep = r.x + 3 + lw + 2;
+    for y in r.y + 1..r.y + r.h.saturating_sub(1) {
+        g.put(sep, y, '\u{2502}', st(Rgb(48, 42, 22)));
+    }
     let sw = (r.x + r.w).saturating_sub(sx + 2);
     for (i, (label, value, color)) in status_lines(ui, s).into_iter().enumerate() {
         let y = r.y + 1 + i;
@@ -2117,6 +2123,45 @@ fn scrollbar(g: &mut Grid, x: usize, y: usize, h: usize, total: usize, view: usi
     }
 }
 
+/// Onda de espera: barras suaves con una cresta brillante que viaja, para que el panel
+/// ACTIVIDAD respire en vez de mostrar un campo de puntos muerto.
+fn idle_wave(g: &mut Grid, r: Rect, ms: u128) {
+    if r.w < 10 || r.h < 2 {
+        return;
+    }
+    const LVL: [char; 8] = ['\u{2581}', '\u{2582}', '\u{2583}', '\u{2584}', '\u{2585}', '\u{2586}', '\u{2587}', '\u{2588}'];
+    let t = ms as f64 / 1100.0;
+    let head = ((ms / 5) as usize) % (r.w + 28);
+    if r.h >= 4 {
+        let cap = "en espera";
+        g.text(
+            r.x + r.w.saturating_sub(width_of(cap)) / 2,
+            r.y,
+            cap,
+            st(FAINT),
+            r.w,
+        );
+    }
+    let top = if r.h >= 4 { r.y + 1 } else { r.y };
+    let hh = r.y + r.h - top;
+    for (i, x) in (r.x..r.x + r.w).enumerate() {
+        let ph = i as f64 * 0.30 - t;
+        let v = (ph.sin() * 0.55 + (i as f64 * 0.07 + t * 1.6).sin() * 0.30 + 0.85) / 1.7;
+        let h2 = ((v * (hh as f64 - 0.001)).ceil() as usize).clamp(1, hh);
+        for k in 0..h2 {
+            let lvl = ((((k + 1) as f64) / h2 as f64) * 7.0).round() as usize;
+            let y = r.y + r.h - 1 - k;
+            let near = head >= i && head - i <= 4;
+            let style = if near {
+                stb(HI)
+            } else {
+                st(Rgb(96, 82, 40))
+            };
+            g.put(x, y, LVL[lvl.min(7)], style);
+        }
+    }
+}
+
 fn draw_main(g: &mut Grid, r: Rect, ui: &mut Ui, s: &Status, ms: u128) {
     if r.h < 4 || r.w < 16 {
         return;
@@ -2125,11 +2170,11 @@ fn draw_main(g: &mut Grid, r: Rect, ui: &mut Ui, s: &Status, ms: u128) {
     for x in r.x..r.x + r.w {
         g.put(x, r.y, ' ', tb);
     }
-    g.put(r.x, r.y, '┌', on_bg(EDGE, BAR, false));
-    g.put(r.x + r.w - 1, r.y, '┐', on_bg(EDGE, BAR, false));
-    let buttons = "[_][\u{25a1}][\u{00d7}]";
+    g.put(r.x, r.y, '╭', on_bg(EDGE, BAR, false));
+    g.put(r.x + r.w - 1, r.y, '╮', on_bg(EDGE, BAR, false));
+    let buttons = "\u{2500}  \u{25a1}  \u{00d7}";
     let bw = width_of(buttons);
-    let mut title = String::from(" \u{2261} agentic");
+    let mut title = String::from(" \u{258c} REGISTRO");
     if !s.agent.is_empty() {
         title.push_str(&format!(" \u{00b7} {}", s.agent));
     }
@@ -2142,7 +2187,7 @@ fn draw_main(g: &mut Grid, r: Rect, ui: &mut Ui, s: &Status, ms: u128) {
         String::new()
     };
     if let Some(id) = ui.sub_view.clone() {
-        title = format!(" \u{2261} chat subagente \u{00b7} {id}");
+        title = format!(" \u{258c} chat \u{00b7} {id}");
         right = "esc vuelve · Enter envía ".to_string();
     }
     if width_of(&right) + bw + 20 > r.w {
@@ -2264,12 +2309,18 @@ fn draw_sub_chat(g: &mut Grid, r: Rect, ui: &mut Ui, id: &str, sbx: usize) {
     scrollbar(g, sbx, r.y, r.h, total, r.h, ui.sub_scroll);
 }
 
-fn draw_input(g: &mut Grid, r: Rect, ui: &Ui, side: bool) -> Option<(usize, usize)> {
+fn draw_input(g: &mut Grid, r: Rect, ui: &Ui, side: bool, ms: u128) -> Option<(usize, usize)> {
     if r.h < 3 || r.w < 16 {
         return None;
     }
     let idle = ui.want_line.is_some();
-    frame_box(g, r, st(if idle { HI } else { EDGE }), false);
+    let border = if idle {
+        st(HI)
+    } else {
+        let f = ((ms as f64 / 350.0).sin() * 0.5 + 0.5) as f32;
+        st(intro_lerp(EDGE, HI, f))
+    };
+    frame_box(g, r, border, false);
     let pw = PROMPT.chars().count();
     let x0 = r.x + 2;
     let tw = r.w.saturating_sub(4 + pw);
@@ -2355,15 +2406,11 @@ fn draw_keys(g: &mut Grid, r: Rect, ui: &Ui) {
         if y >= r.y + r.h - 1 {
             break;
         }
-        x += g.text(
-            x,
-            y,
-            &format!("[{k}]"),
-            stb(if hot { WARN } else { HI }),
-            x1 - x,
-        );
-        x += g.text(x, y, l, st(if hot { WARN } else { FG }), x1 - x);
+        let chip = on_bg(if hot { WARN } else { HI }, BAR, true);
+        x += g.text(x, y, &format!(" {k} "), chip, x1 - x);
         x += 1;
+        x += g.text(x, y, l, st(if hot { WARN } else { FG }), x1 - x);
+        x += 2;
     }
 }
 
@@ -2617,8 +2664,7 @@ fn box_activity(g: &mut Grid, r: Rect, ui: &mut Ui, s: &Status, ms: u128, gh: us
     let scale = ui.peak.max(25.0);
     let cur = ui.tps.back().copied().unwrap_or(0.0);
     if s.todos.is_empty() {
-        let vals: Vec<f32> = ui.tps.iter().map(|v| v / scale).collect();
-        graph(g, Rect { x, y, w, h: gh }, &vals);
+        idle_wave(g, Rect { x, y, w, h: gh }, ms);
     } else {
         for (row, (content, status)) in s.todos[off..end].iter().enumerate() {
             let (mark, color) = match status.as_str() {
@@ -2732,7 +2778,7 @@ fn box_activity(g: &mut Grid, r: Rect, ui: &mut Ui, s: &Status, ms: u128, gh: us
     } else if ui.busy.is_some() {
         ("TRANSMITIENDO", WARN)
     } else {
-        ("ESTABLE", OK)
+        ("ESTABLE", TEAL)
     };
     lr(
         g,

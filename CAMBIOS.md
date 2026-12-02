@@ -144,4 +144,16 @@ Lectura de los README y del layout de los cuatro repos sugeridos (consulta 2026-
 - **Placeholder rotativo en reposo**: la caja de entrada rota cada 5 s pistas de uso («tareas o / para comandos», «/orquestador y chat con agentes», «clic en un agente del panel», «/rewind deshace el último turno»).
 - Implementación: todo el camino clásico queda intacto; la intro vive en el bucle de frames (`draw_intro`), con el reveal por columnas, banda de brillo, línea de acento simétrica y hint parpadeante; `Ui.intro_done` + `handle()` la despachan al primer key. Test nuevo `la_intro_no_desborda_y_se_puede_saltar` (integridad de filas en 5 tamaños + transición a la UI completa); `sample_ui()` fija `intro_done` para ejercitar la UI real.
 - Versión **0.5.0**. Verificación: la hace CI (sin toolchain local).
+## 18. Rediseño de la pantalla completa (v0.6.0)
+
+Rediseño visual coherente de la interfaz completa (mismo Grid de celdas; nada de HTML):
+
+- **Paneles redondeados**: todas las cajas (registro, cabecera, paneles laterales, sugerencias, modales) usan esquinas `╭ ╮ ╰ ╯` en vez de `┌ ┐ └ ┘`; los laterales del registro y el encabezado acompañan.
+- **Cabecera**: separador vertical tenue entre el logo y el bloque de estado; chips de ventana del registro limpios (`─  □  ×` en vez de `[_][□][×]`); título del registro `▍ REGISTRO` (y `▍ chat · <id>` en la vista de agentes); título de la ventana del sistema con la versión (`REAL CLI v0.6.0`).
+- **ACTIVIDAD en reposo vive**: `idle_wave` sustituye al campo de puntos cuando no hay tareas — barras suaves (`▁..█`) animadas con una cresta HI que viaja de izquierda a derecha y el rótulo «en espera»; contrasta con el estado de trabajo (candidad de completadas, usadas/total).
+- **Caja de entrada**: el borde pulsa (EDGE→HI) mientras el agente está ocupado; en reposo sigue en HI. El placeholder rotativo ya existía (v0.5.0) y se mantiene.
+- **Barra de teclas estilo keycap**: ` F1 ` con fondo HI sobre BAR y etiqueta al lado; la tecla activa (ESC con trabajo en curso) en WARN.
+- **Acento TEAL** nuevo para el estado ENLACE … ESTABLE (ni verde semáforo ni dorado: "conectado y vivo").
+- Paleta de fondo profundizada (BG `13,13,11`) para más contraste sin perder el ámbar de marca.
+- Versión **0.6.0**. Verificación: la hace CI (sin toolchain local); el rediseño no toca lógica de entrada, solo dibujo. Riesgo: estilos nuevos no revisados visualmente por el autor (no hay entorno gráfico); si algún glifo degrada en tu terminal, se ajusta en una iteración.
 

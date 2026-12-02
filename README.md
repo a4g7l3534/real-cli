@@ -32,10 +32,14 @@ real --help
 
 **Pantalla completa.** Al arrancar, el logo «REAL CLI» se revela con un barrido dorado, una banda de
 brillo lo cruza y aparecen el lema, la versión y el motor; cualquier tecla salta la intro (dura ~2,2 s
-como mucho; `REAL_INTRO=0` la desactiva). Dentro: cabecera con el logo en grande o compacta según el
-alto, registro del orquestador al centro, panel lateral AGENTES/tareas/métricas (plegado con F4),
-barra de estado y caja de entrada con sugerencias de comandos. El placeholder rota pistas en reposo
-(«clic en un agente para chatear», «/rewind deshace el último turno»…).
+como mucho; `REAL_INTRO=0` la desactiva). Dentro: cabecera con el logo y un separador vertical antes
+del estado, registro del orquestador al centro, panel lateral (plegado con F4), barra de estado y una
+caja de entrada cuyo borde respira mientras el agente trabaja. El panel ACTIVIDAD muestra una **onda
+en vivo** cuando no hay tareas (una cresta brillante que recorre barras suaves) en vez de puntos
+muertos; título de ventana con la versión; paneles con esquinas redondeadas; barra de teclas estilo
+«keycap»; título del registro «▍ REGISTRO» y chips minimalistas; enlace ACP en acento teal. El
+placeholder rota pistas en reposo («clic en un agente para chatear», «/rewind deshace el último
+turno»…).
 
 ## Subagentes
 
