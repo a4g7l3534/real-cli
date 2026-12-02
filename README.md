@@ -16,6 +16,68 @@ cadenas que se incrustan en el binario. En Windows, si existen `.jarvis/bin/rg.e
 `.jarvis/bin/fd.exe` al compilar, también se incrustan y se extraen a `~/.jarvis/bin`; si no
 están (o en Linux y macOS) se usan los `rg` y `fd` del PATH.
 
+## Aplicación de escritorio (Tauri)
+
+`desktop/` convierte Real CLI en una aplicación nativa de ventana con **Tauri 2** (Rust + webview
+del sistema: sin Chromium incrustado, sin Node residente, sin framework de JS), siguiendo la
+arquitectura y el layout de [PandaCode](https://github.com/aicodeking/pandacode) (lo usan como
+referencia abierta; Real CLI no es un fork, es el mismo agente en una ventana).
+
+Layout (mismo espíritu que pandacode):
+
+```
+desktop/
+  index.html            # UI (Vite)
+  src/styles.css        # estilos
+  src/main.ts           # frontend (TypeScript estricto, marked + DOMPurify)
+  src-tauri/
+    Cargo.toml          # crate Tauri 2
+    tauri.conf.json
+    capabilities/       # permisos de la ventana (core:default)
+    src/main.rs         # backend: spawn del motor + ACP por stdio, comandos Tauri
+    icons/              # icono generado (destello dorado sobre carbón)
+```
+
+Requiere Rust estable y **Node ≥ 20**. En Linux hacen falta las dependencias de
+[Tauri](https://tauri.app/start/prerequisites/) (webkit2gtk 4.1 …); en Windows, WebView2 (ya viene
+con Windows 10/11).
+
+```sh
+cd desktop
+npm ci
+npm run desktop       # ventana en modo desarrollo (vite + tauri dev)
+npm run package       # binario instalable con "tauri build"
+```
+
+Por defecto lanza `kiro-cli acp`. Para probar con el agente falso incluido:
+
+```sh
+REAL_ACP_CMD="python3 scripts/fake-acp-agent.py" npm run desktop
+```
+
+| Variable | Efecto |
+|---|---|
+| `REAL_ACP_CMD` | Comando del motor ACP (defecto `kiro-cli acp`) |
+| `REAL_CLI_BIN` | Binario de Real CLI usado como servidor MCP (defecto `real`) |
+| `REAL_DESKTOP_CWD` | Proyecto que abre la sesión (defecto: el cwd) |
+| `REAL_DESKTOP_TOOLS=0` | Sesión sin las herramientas jarvis (MCP) |
+| `REAL_DESKTOP_AUTO_ALLOW=1` | Permite las herramientas sin preguntar (por defecto se rechazan) |
+| `REAL_STATUS_FILE` | Ruta del `status.json` que muestra el panel de estado |
+
+El backend Rust hace `initialize` + `session/new` (NDJSON-RPC por stdio) con las herramientas
+jarvis del propio CLI como servidor MCP (`real --mcp <cwd>`), igual que la TUI; los
+`session/update` del motor se reenvían al frontend como eventos Tauri (`acp:chunk`,
+`acp:thought`, `acp:tool`, `acp:usage`, `acp:permission`, `acp:done`, `acp:error`,
+`acp:disconnected`) y los comandos (`acp_send`, `acp_cancel`, `agents_list`, `status_read`,
+`app_info`…) alimentan la UI. Los permisos de herramienta **se deniegan por defecto** y, al
+responder, se elige una opción real de las que ofrece el motor (por `kind`), nunca un id inventado.
+El panel lateral muestra el estado del agente (`~/.jarvis/status.json`: idle/busy/asking, detalle
+y antigüedad) y los subagentes vivos (`~/.jarvis/subagents/*.json`).
+
+Nota honesta: la verificación la hace CI (`cargo check` en `src-tauri/` y `tsc` + `vite build` en
+la UI). Ni el sandbox ni CI tienen entorno gráfico, así que el ajuste visual fino queda para tu
+máquina; si algo se ve raro, repórtalo y se pule.
+
 ## Uso
 
 ```sh
@@ -216,5 +278,6 @@ cargo build --release
 ```
 
 El mismo conjunto corre en `.github/workflows/ci.yml` para cada pull request y push a las ramas
-principales. Si Rust no está instalado, usa el toolchain estable recomendado por
+principales, junto con el trabajo del escritorio: `desktop-web` (`npm ci` + `tsc` + `vite build`)
+y `desktop-rust` (`cargo check` de `src-tauri/` con las dependencias de sistema de Tauri). Si Rust no está instalado, usa el toolchain estable recomendado por
 [rustup](https://rustup.rs/).

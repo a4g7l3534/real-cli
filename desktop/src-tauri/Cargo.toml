@@ -1,0 +1,16 @@
+[workspace]
+
+[package]
+name = "real-cli-desktop"
+version = "0.7.0"
+edition = "2021"
+description = "REAL CLI — cliente de escritorio (Tauri v2) para el agente de código: ACP con el motor y MCP con las herramientas del propio CLI (como PandaCode envuelve a los agentes existentes)"
+license = "MIT"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
