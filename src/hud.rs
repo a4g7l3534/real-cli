@@ -222,6 +222,8 @@ struct Ui {
     sub_text: Option<(Instant, String)>,
     /// Aviso efimero dentro de la vista de chat del subagente (p. ej. "mensaje entregado").
     sub_notice: Option<(Instant, String)>,
+    /// La animacion de intro ya se vio o se salto con una tecla (o REAL_INTRO=0).
+    intro_done: bool,
     /// Razonamiento que el modelo esta escribiendo ahora: se pinta aparte, no en el registro.
     thought: String,
     /// Ultima actividad de cada subagente (id -> linea), para el panel sin inundar el registro.
@@ -282,6 +284,9 @@ impl Ui {
             sub_scroll: 0,
             sub_text: None,
             sub_notice: None,
+            intro_done: std::env::var("REAL_INTRO")
+                .map(|v| matches!(v.as_str(), "0" | "off" | "no"))
+                .unwrap_or(false),
             thought: String::new(),
             sub_act: HashMap::new(),
             queued: 0,
@@ -1657,11 +1662,125 @@ fn input_rows(buf: &[char], cur: usize, tw: usize) -> (Vec<Vec<char>>, usize, us
     (rows, cr, cc)
 }
 
+const INTRO_SHADES: [Rgb; 6] = [
+    Rgb(255, 232, 150),
+    Rgb(255, 218, 110),
+    Rgb(252, 204, 78),
+    Rgb(244, 188, 58),
+    Rgb(232, 170, 44),
+    Rgb(218, 152, 34),
+];
+
+fn intro_bright(c: Rgb, d: i16) -> Rgb {
+    let p = |v: u8| (v as i16 + d).clamp(0, 255) as u8;
+    Rgb(p(c.0), p(c.1), p(c.2))
+}
+
+fn intro_lerp(a: Rgb, b: Rgb, f: f32) -> Rgb {
+    let f = f.clamp(0.0, 1.0);
+    let p = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * f) as u8;
+    Rgb(p(a.0, b.0), p(a.1, b.1), p(a.2, b.2))
+}
+
+fn center_x(w: usize, content: usize) -> usize {
+    w.saturating_sub(content.min(w)) / 2
+}
+
+/// Intro de arranque: el logo "REAL CLI" se revela de izquierda a derecha con el degradado
+/// dorado de la cabecera, una banda de brillo lo cruza al terminar, y abajo aparecen la linea
+/// de acento, el lema, la version y la pista para saltar. Cualquier tecla la salta; REAL_INTRO=0
+/// la desactiva. Dura como mucho ~2,2 s.
+fn draw_intro(g: &mut Grid, w: usize, h: usize, ui: &Ui) {
+    let t = ui.started.elapsed().as_millis();
+    let open_ms: u128 = 900;
+    let logo_rows = logo();
+    let logo_w = width_of(&logo_rows[0]);
+    let y0 = (h.saturating_sub(12)) / 2 + usize::from(h >= 20);
+
+    if logo_w + 4 <= w {
+        // Reveal progresivo por columnas + banda de brillo una vez completo.
+        let revealed = ((t.min(open_ms) as f64 / open_ms as f64) * logo_w as f64).ceil() as usize;
+        let shimmer = if t > open_ms {
+            Some(((t - open_ms) as f64 / 700.0) * (logo_w as f64 + 16.0) - 8.0)
+        } else {
+            None
+        };
+        let x0 = center_x(w, logo_w);
+        for (row, line) in logo_rows.iter().enumerate() {
+            let shade = INTRO_SHADES[row % INTRO_SHADES.len()];
+            for (col, ch) in line.chars().enumerate() {
+                if ch == ' ' || col >= revealed {
+                    continue;
+                }
+                let style = match shimmer {
+                    Some(sx) if (col as f64 - sx).abs() < 3.5 => stb(intro_bright(shade, 70)),
+                    _ => stb(shade),
+                };
+                g.put(x0 + col, y0 + row, ch, style);
+            }
+        }
+        // Linea de acento que crece desde el centro hacia los lados.
+        let rule = logo_w.min(w.saturating_sub(4));
+        let rule_on =
+            ((t.saturating_sub(150)).min(800) as f64 / 800.0 * (rule as f64).ceil()).ceil() as usize;
+        let rx0 = center_x(w, rule);
+        let ry = y0 + 6;
+        if ry < h {
+            let half = rule / 2;
+            for i in 0..rule_on.min(half + 1) {
+                let c = intro_lerp(Rgb(218, 152, 34), Rgb(255, 232, 150), i as f32 / rule as f32);
+                g.put(rx0 + half.saturating_sub(i), ry, '\u{2500}', st(c));
+                g.put(rx0 + (half + i).min(rule.saturating_sub(1)), ry, '\u{2500}', st(c));
+            }
+        }
+        // Lema, aparece tras el reveal.
+        if t > 350 {
+            let tag = "EL AGENTE DE C\u{d3}DIGO DE LA TERMINAL";
+            let y = y0 + 8;
+            if y < h {
+                g.text(center_x(w, width_of(tag)), y, tag, stb(HI), w);
+            }
+        }
+    } else {
+        // Poco ancho: marca simple centrada.
+        let tag = "REAL CLI";
+        let y = y0 + 2;
+        if y < h {
+            g.text(center_x(w, width_of(tag)), y, tag, stb(HI), w);
+        }
+    }
+
+    if t > 550 {
+        let ver = format!(
+            "v{} \u{b7} cliente ACP de {}",
+            env!("CARGO_PKG_VERSION"),
+            crate::ext::backend_name()
+        );
+        let y = y0 + 9;
+        if y < h {
+            g.text(center_x(w, width_of(&ver)), y, &ver, st(DIM), w);
+        }
+    }
+    // Pista para saltar, parpadeando.
+    if t > 800 && (t / 400) % 2 == 0 {
+        let hint = "pulsa una tecla para saltar";
+        let y = h.saturating_sub(2);
+        g.text(center_x(w, width_of(hint)), y, hint, st(FAINT), w);
+    }
+}
+
 fn frame(ui: &mut Ui, s: &Status, w: usize, h: usize, ms: u128) -> (Grid, Option<(usize, usize)>) {
     let mut g = Grid::new(w, h);
     if w < 40 || h < 12 {
         let msg = "REAL CLI: agranda la ventana";
         g.text(1, h / 2, msg, stb(HI), w.saturating_sub(2));
+        return (g, None);
+    }
+    if !ui.intro_done && ui.started.elapsed() >= Duration::from_millis(2200) {
+        ui.intro_done = true;
+    }
+    if !ui.intro_done {
+        draw_intro(&mut g, w, h, ui);
         return (g, None);
     }
     let side_w = side_width(w, ui.panel);
@@ -2172,7 +2291,13 @@ fn draw_input(g: &mut Grid, r: Rect, ui: &Ui, side: bool) -> Option<(usize, usiz
         let ph = if let Some(id) = &ui.sub_view {
             format!("mensaje para {id}; Enter envia · esc vuelve")
         } else if idle {
-            "escribe una tarea o / para comandos".to_string()
+            const HINTS: [&str; 4] = [
+                "escribe una tarea o / para comandos",
+                "prueba /orquestador y habla con tus agentes desde su chat",
+                "clic en un agente del panel para chatear con él",
+                "/rewind deshace los cambios del último turno",
+            ];
+            HINTS[((ui.started.elapsed().as_secs() / 5) as usize) % HINTS.len()].to_string()
         } else {
             "trabajando\u{2026} escribe y enter para dejarlo en cola al orquestador".to_string()
         };
@@ -3029,6 +3154,23 @@ fn paste_follows() -> Option<Event> {
 }
 
 fn handle(ev: Event) {
+    // Intro activa: cualquier tecla la salta (salvo Ctrl+C, que ademas pasa al flujo normal).
+    if let Event::Key(k) = &ev {
+        if k.kind != KeyEventKind::Release {
+            let skip = with(|ui| {
+                let done = ui.intro_done;
+                ui.intro_done = true;
+                done
+            })
+            .unwrap_or(true);
+            let ctrl_c = matches!(k.code, KeyCode::Char('c'))
+                && k.modifiers.contains(KeyModifiers::CONTROL);
+            if !skip && !ctrl_c {
+                with(|ui| ui.dirty = true);
+                return;
+            }
+        }
+    }
     match ev {
         Event::Key(k) => key(k),
         Event::Mouse(m) => match m.kind {
@@ -3616,6 +3758,7 @@ mod tests {
 
     fn sample_ui() -> Ui {
         let mut ui = Ui::new("C:\\Users\\User\\Pictures\\Nueva carpeta".to_string());
+        ui.intro_done = true;
         ui.connected = true;
         ui.task = "mejora la interfaz de real-cli".to_string();
         ui.system("enlace establecido \u{00b7} sesi\u{f3}n lista");
@@ -3808,6 +3951,32 @@ mod tests {
             if let Some((x, y)) = cursor {
                 assert!(x < w && y < h);
             }
+        }
+    }
+
+    #[test]
+    fn la_intro_no_desborda_y_se_puede_saltar() {
+        for (w, h) in [(200, 56), (120, 32), (80, 24), (60, 18), (40, 12)] {
+            let mut ui = Ui::new("C:\\Users\\User".to_string());
+            let (g, cursor) = frame(&mut ui, &status(), w, h, 1234);
+            assert_eq!(g.c.len(), w * h);
+            for y in 0..h {
+                let cols: usize = (0..w)
+                    .map(|x| {
+                        if g.c[y * w + x].ch == CONT {
+                            0
+                        } else {
+                            cw(g.c[y * w + x].ch).max(1)
+                        }
+                    })
+                    .sum();
+                assert_eq!(cols, w, "fila {y} de {w}x{h}");
+            }
+            assert!(cursor.is_none());
+            // tras la intro, el mismo tamaño renderiza la interfaz completa
+            ui.intro_done = true;
+            let (g2, _) = frame(&mut ui, &status(), w, h, 1234);
+            assert_eq!(g2.c.len(), w * h);
         }
     }
 

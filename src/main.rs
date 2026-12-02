@@ -841,6 +841,9 @@ fn banner() {
         return;
     }
     let width = terminal::size().map(|(w, _)| w as usize).unwrap_or(80);
+    let animate = !env::var("REAL_INTRO")
+        .map(|v| matches!(v.as_str(), "0" | "off" | "no"))
+        .unwrap_or(false);
     let shades: [(u8, u8, u8); 6] = [
         (255, 232, 150),
         (255, 218, 110),
@@ -856,7 +859,9 @@ fn banner() {
             let (r, g, b) = shades[row % shades.len()];
             say!("  {BOLD}\x1b[38;2;{r};{g};{b}m{line}{RST}");
             io::stdout().flush().ok();
-            thread::sleep(Duration::from_millis(50));
+            if animate {
+                thread::sleep(Duration::from_millis(50));
+            }
         }
     } else {
         say!("  {GOLD}{BOLD}REAL CLI{RST}");

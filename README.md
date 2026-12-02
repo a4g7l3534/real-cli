@@ -30,6 +30,13 @@ real --tool estilo '{}'   # lee el corpus de estilo embebido: SINTESIS, o archiv
 real --help
 ```
 
+**Pantalla completa.** Al arrancar, el logo «REAL CLI» se revela con un barrido dorado, una banda de
+brillo lo cruza y aparecen el lema, la versión y el motor; cualquier tecla salta la intro (dura ~2,2 s
+como mucho; `REAL_INTRO=0` la desactiva). Dentro: cabecera con el logo en grande o compacta según el
+alto, registro del orquestador al centro, panel lateral AGENTES/tareas/métricas (plegado con F4),
+barra de estado y caja de entrada con sugerencias de comandos. El placeholder rota pistas en reposo
+(«clic en un agente para chatear», «/rewind deshace el último turno»…).
+
 ## Subagentes
 
 Un subagente es una sesión nueva del motor, con su propio contexto y su propio chat, que hace
