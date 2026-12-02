@@ -156,4 +156,10 @@ Rediseño visual coherente de la interfaz completa (mismo Grid de celdas; nada d
 - **Acento TEAL** nuevo para el estado ENLACE … ESTABLE (ni verde semáforo ni dorado: "conectado y vivo").
 - Paleta de fondo profundizada (BG `13,13,11`) para más contraste sin perder el ámbar de marca.
 - Versión **0.6.0**. Verificación: la hace CI (sin toolchain local); el rediseño no toca lógica de entrada, solo dibujo. Riesgo: estilos nuevos no revisados visualmente por el autor (no hay entorno gráfico); si algún glifo degrada en tu terminal, se ajusta en una iteración.
+## 19. ACTIVIDAD en reposo: de columnas a cinta fluida (v0.6.1)
+
+- La «onda» de v0.6.0 eran columnas de bloques con bandas horizontales y se repintaba como mucho 1 vez por segundo en reposo: se veía pesada y a saltos.
+- Reescrita como **cinta**: una curva fina de doble seno (amplitud ≤ 3 filas, deriva lenta), trazo principal «∙» con cresta HI que viaja y fila vecina «·» para anti-alias, más una línea base apenas visible. Rótulo «en espera» intacto.
+- **Repintado fluido**: la condición de redibujado gana `idle_ribbon` — cuando la lista de tareas está vacía el frame se repinta cada ~120 ms (~8 fps) aunque no haya dirty ni trabajo (antes, en reposo forzaba 1 fps). El repintado sigue siendo diferencial por filas y con salida sincronizada (?2026h/l): solo se reescriben las filas que cambian, las mismas 2–3 de la cinta.
+- Versión **0.6.1**. Verificación: la hace CI (sin toolchain local).
 

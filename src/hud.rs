@@ -2123,15 +2123,12 @@ fn scrollbar(g: &mut Grid, x: usize, y: usize, h: usize, total: usize, view: usi
     }
 }
 
-/// Onda de espera: barras suaves con una cresta brillante que viaja, para que el panel
-/// ACTIVIDAD respire en vez de mostrar un campo de puntos muerto.
+/// Cinta de espera: una curva fina de doble seno, con una cresta brillante que viaja,
+/// anti-alias de dos filas y baja amplitud: un trazo que fluye en vez de unas columnas de bloques.
 fn idle_wave(g: &mut Grid, r: Rect, ms: u128) {
     if r.w < 10 || r.h < 2 {
         return;
     }
-    const LVL: [char; 8] = ['\u{2581}', '\u{2582}', '\u{2583}', '\u{2584}', '\u{2585}', '\u{2586}', '\u{2587}', '\u{2588}'];
-    let t = ms as f64 / 1100.0;
-    let head = ((ms / 5) as usize) % (r.w + 28);
     if r.h >= 4 {
         let cap = "en espera";
         g.text(
@@ -2143,21 +2140,38 @@ fn idle_wave(g: &mut Grid, r: Rect, ms: u128) {
         );
     }
     let top = if r.h >= 4 { r.y + 1 } else { r.y };
-    let hh = r.y + r.h - top;
-    for (i, x) in (r.x..r.x + r.w).enumerate() {
-        let ph = i as f64 * 0.30 - t;
-        let v = (ph.sin() * 0.55 + (i as f64 * 0.07 + t * 1.6).sin() * 0.30 + 0.85) / 1.7;
-        let h2 = ((v * (hh as f64 - 0.001)).ceil() as usize).clamp(1, hh);
-        for k in 0..h2 {
-            let lvl = ((((k + 1) as f64) / h2 as f64) * 7.0).round() as usize;
-            let y = r.y + r.h - 1 - k;
-            let near = head >= i && head - i <= 4;
-            let style = if near {
-                stb(HI)
-            } else {
-                st(Rgb(96, 82, 40))
-            };
-            g.put(x, y, LVL[lvl.min(7)], style);
+    let rows = (r.y + r.h - top).max(1) as f64;
+    let mid = top as f64 + rows / 2.0;
+    let amp = (rows / 2.0 - 0.6).clamp(0.8, 3.0);
+    let t = ms as f64 / 1600.0;
+    // Cresta de brillo que atraviesa la cinta despacio.
+    let cx = ((ms as f64 / 28.0) % (r.w as f64 + 80.0)) - 40.0;
+    for x in 0..r.w {
+        let fx = x as f64 * 0.30;
+        let v = (fx - t).sin() * 0.62 + (fx * 0.45 + t * 0.6).sin() * 0.38;
+        let y = mid - v * amp;
+        let yi = y.floor() as isize;
+        let frac = (y - yi as f64) as f32;
+        let d = x as f64 - cx;
+        let glow = (-d * d / 160.0).exp() as f32;
+        let base = intro_lerp(FAINT, FG, 0.25 + 0.55 * glow);
+        let hi = intro_lerp(FG, HI, glow);
+        // Fila principal (punto grueso) y fila vecina (punto fino) para suavizar la curva.
+        if (yi as usize) >= top && (yi as usize) < r.y + r.h {
+            g.put(r.x + x, yi as usize, '\u{2219}', st(hi));
+        }
+        let near_y = if frac > 0.5 { yi + 1 } else { yi - 1 };
+        if (near_y as usize) >= top && (near_y as usize) < r.y + r.h {
+            g.put(r.x + x, near_y as usize, '\u{00b7}', st(base));
+        }
+    }
+    // Linea base apenas visible: da profundidad sin ruido.
+    if rows >= 5.0 {
+        let y = (mid + amp + 1.2).round() as usize;
+        if y < r.y + r.h {
+            for x in 0..r.w {
+                g.put(r.x + x, y, '\u{00b7}', st(Rgb(40, 35, 18)));
+            }
         }
     }
 }
@@ -3065,12 +3079,14 @@ fn render_loop() {
         let (w, h) = terminal::size()
             .map(|(w, h)| (w as usize, h as usize))
             .unwrap_or((80, 24));
-        let (dirty, busy) = with(|ui| (ui.dirty, ui.busy.is_some())).unwrap_or((false, false));
+        let (dirty, busy, idle_ribbon) =
+            with(|ui| (ui.dirty, ui.busy.is_some(), ui.todo_total == 0)).unwrap_or((false, false, false));
         let since = last_draw.elapsed();
         let due = dirty
             || (w, h) != size
             || since >= Duration::from_secs(1)
-            || (busy && since >= Duration::from_millis(90));
+            || (busy && since >= Duration::from_millis(90))
+            || (idle_ribbon && since >= Duration::from_millis(120));
         if !due {
             continue;
         }

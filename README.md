@@ -34,9 +34,9 @@ real --help
 brillo lo cruza y aparecen el lema, la versión y el motor; cualquier tecla salta la intro (dura ~2,2 s
 como mucho; `REAL_INTRO=0` la desactiva). Dentro: cabecera con el logo y un separador vertical antes
 del estado, registro del orquestador al centro, panel lateral (plegado con F4), barra de estado y una
-caja de entrada cuyo borde respira mientras el agente trabaja. El panel ACTIVIDAD muestra una **onda
-en vivo** cuando no hay tareas (una cresta brillante que recorre barras suaves) en vez de puntos
-muertos; título de ventana con la versión; paneles con esquinas redondeadas; barra de teclas estilo
+caja de entrada cuyo borde respira mientras el agente trabaja. El panel ACTIVIDAD muestra una **cinta
+fluida** cuando no hay tareas (curva fina de doble seno con una cresta brillante que la recorre,
+~8 fps) en vez de puntos muertos; título de ventana con la versión; paneles con esquinas redondeadas; barra de teclas estilo
 «keycap»; título del registro «▍ REGISTRO» y chips minimalistas; enlace ACP en acento teal. El
 placeholder rota pistas en reposo («clic en un agente para chatear», «/rewind deshace el último
 turno»…).
