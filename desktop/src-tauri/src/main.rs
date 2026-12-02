@@ -262,8 +262,8 @@ fn terminal(engine: &Arc<Engine>, m: &str, p: &Value) -> Result<Value, String> {
         }
         "terminal/output" => {
             let id = p["terminalId"].as_str().ok_or("falta terminalId")?;
-            let terms = engine.terms.lock().map_err(|e| e.to_string())?;
-            let t = terms.get(id).ok_or("terminal desconocido")?;
+            let mut terms = engine.terms.lock().map_err(|e| e.to_string())?;
+            let t = terms.get_mut(id).ok_or("terminal desconocido")?;
             let data = t.buf.lock().map(|g| g.clone()).unwrap_or_default();
             let truncated = data.len() > t.limit;
             let slice = if truncated {
@@ -412,10 +412,10 @@ fn reader(app: AppHandle, stdout: ChildStdout, engine: Arc<Engine>) {
                 let u = &msg["params"]["update"];
                 match u["sessionUpdate"].as_str() {
                     Some("agent_message_chunk") => {
-                        let _ = app.emit("acp:chunk", json!({ "text": u["content"]["text"] }));
+                        let _ = app.emit("acp:chunk", json!({ "text": u["content"]["text"].clone() }));
                     }
                     Some("agent_thought_chunk") => {
-                        let _ = app.emit("acp:thought", json!({ "text": u["content"]["text"] }));
+                        let _ = app.emit("acp:thought", json!({ "text": u["content"]["text"].clone() }));
                     }
                     Some("tool_call") | Some("tool_call_update") => {
                         let _ = app.emit("acp:tool", u.clone());
@@ -509,7 +509,7 @@ fn spawn_engine(handle: &AppHandle, state: &AppState) -> Result<Arc<Engine>, Str
     let res = request(
         &engine,
         "session/new",
-        json!({ "cwd": state.cwd, "mcpServers": mcp }),
+        json!({ "cwd": state.cwd.clone(), "mcpServers": mcp }),
         Duration::from_secs(90),
     )
     .map_err(|e| fail(format!("session/new: {e}"), &engine))?;
@@ -639,7 +639,7 @@ fn agents_list() -> Vec<Value> {
                         return None;
                     }
                     Some(json!({
-                        "id": v["id"],
+                        "id": v["id"].clone(),
                         "name": v.get("name").cloned().unwrap_or(json!("")),
                         "kind": v.get("kind").cloned().unwrap_or(json!("")),
                         "model": v.get("model").cloned().unwrap_or(json!("")),

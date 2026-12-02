@@ -89,4 +89,18 @@ jobs:
           npm run build
       - name: cargo check (escritorio)
         working-directory: desktop/src-tauri
-        run: cargo check
+        run: |
+          set -o pipefail
+          cargo check 2>&1 | tee /tmp/desktop-rust.log
+      - name: Publicar el extracto del fallo en el PR
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo '### Fallo de CI en `cargo check` (desktop-rust)'
+            echo '```'
+            grep -E '^error|cannot find|mismatched|expected|--> ' /tmp/desktop-rust.log | head -100
+            echo '```'
+          } > /tmp/ci-desktop-fails.md
+          gh pr comment ${{ github.event.pull_request.number }} --body-file /tmp/ci-desktop-fails.md
